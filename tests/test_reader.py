@@ -31,7 +31,7 @@ import pytest
 from pynxtools.dataconverter.convert import get_reader
 from pynxtools.testing.nexus_conversion import ReaderTest
 
-from pynxtools_xrd.reader import _get_minimal_step
+from pynxtools_xrd.parsers import _get_minimal_step
 
 READER_NAME = "xrd"
 READER_CLASS = get_reader(READER_NAME)
@@ -155,7 +155,7 @@ def test_config_units_are_lookups_or_units():
     """
     # kbeta/@units was the literal text "kBeta@units" (the "@attrs:" prefix was
     # missing), so that text was written to the file as the unit.
-    config_path = Path(pynxtools_xrd.__file__).parent / "xrd.config.json"
+    config_path = Path(pynxtools_xrd.__file__).parent / "config" / "xrd_pan.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     assert _invalid_unit_values(config) == []
 

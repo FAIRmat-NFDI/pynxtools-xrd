@@ -20,13 +20,15 @@ See [the installation tutorial](installation.md) for how to install pynxtools to
 
 ### Running the reader from the command line
 
-An example script to run the XRD reader in `pynxtools`:
+An example command to run the XRD reader in `pynxtools`:
 
 ```console
-user@box:~$ pynx convert $<xrd-file path> $<eln-file path> --reader xrd --nxdl NXxrd_pan --output <output-file path>.nxs
+user@box:~$ pynx convert <xrd-file path> --reader xrd --nxdl NXxrd_pan --output <output-file path>.nxs
 ```
 
-You can find an example `.xrdml` file in `tests/data/xrdml_918-16_10`.
+The XRD file can be a PANalytical `.xrdml`, a Rigaku `.rasx` or a Bruker `.brml` file, and the reader checks its content to find out which. Give one XRD file per conversion. You can find an example `.xrdml` file in `tests/data/xrdml_918-16_10`.
+
+You can add an ELN file (`.yaml`) and a config file of your own (`.json`) to the command. The values of the ELN file are only written where the config file names them with `@eln`. See [Learn > Reader architecture](../learn/architecture.md) for how the reader works and which config file it uses.
 
 **Congrats! You now have a NeXus file!**
 

@@ -6,7 +6,7 @@ hide: toc
 
 `pynxtools-xrd` is a free and open-source data software for harmonizing X-ray diffraction data and metadata for research data management using [NeXus](https://www.nexusformat.org/), implemented with the goal to make scientific research data FAIR (findable, accessible, interoperable, and reusable).
 
-`pynxtools-xrd`, which is a plugin for [pynxtools](https://github.com/FAIRmat-NFDI/pynxtools), provides a tool for reading data from `.xrdml` files that were obtained with PANalytical X'Pert PRO version 1.5 (instruments).
+`pynxtools-xrd`, which is a plugin for [pynxtools](https://github.com/FAIRmat-NFDI/pynxtools), provides a tool for reading data from PANalytical `.xrdml`, Rigaku `.rasx` and Bruker `.brml` files.
 The tool standardizes these data such that it is compliant with the NeXus application definitions [`NXxrd_pan`](https://fairmat-nfdi.github.io/nexus_definitions/classes/contributed_definitions/NXxrd_pan.html).
 `pynxtools-xrd` is developed both as a standalone reader and as a tool within [NOMAD](https://nomad-lab.eu/), which is the open-source data management platform for materials science we are developing with [FAIRmat](https://www.fairmat-nfdi.eu/fairmat/).
 
@@ -35,8 +35,7 @@ The tool standardizes these data such that it is compliant with the NeXus applic
 
 ### Learn
 
-<!-- Coming soon!-->
-<!-- The explanation section provides background knowledge on the implementation design, how the data is structured, how data processing can be incorporated, how the integration works in NOMAD, and more.-->
+- [Reader architecture](learn/architecture.md)
 
 </div>
 <div markdown="block">

@@ -1,13 +1,16 @@
 # Custom Dictionary Words
 ARPES
 Brockhauser
+Bruker
 Forschungsgemeinschaft
 José
 Kühbach
 Lukas
 Markus
+Mesurement
 Mozumder
 Nalytical
+Panalytical
 Pielsticker
 Rigaku
 Sandor
@@ -15,16 +18,18 @@ Shabih
 Sherjeel
 XRDML
 brml
+bruker
 caplog
 dataconverter
 fairmat
 flatdict
-lukaspie
 kbeta
+lukaspie
 mkuehbach
 ndarray
 nxdls
 orcid
+panalytical
 pynx
 pynxtools
 rasx

@@ -12,8 +12,8 @@ nav:
     - tutorial/contributing.md
   # - How-tos:
   #   - how-tos/dummy.md
-  # - Learn:
-  #   - explanation/appdefs.md
+  - Learn:
+    - learn/architecture.md
   # - Reference:
 plugins:
   - search

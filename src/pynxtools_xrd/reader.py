@@ -15,190 +15,98 @@
 # limitations under the License.
 """XRD reader built on MultiFormatReader."""
 
-import json
-import numpy as np
-import os
-import re
-import flatdict
-from typing import Any, Tuple
+from importlib.resources import files
+from importlib.resources.abc import Traversable
+from typing import Any, ClassVar
 
-import pint
-from fairmat_readers_xrd import read_file
 from pynxtools.dataconverter.readers.multi.reader import MultiFormatReader
+from pynxtools.dataconverter.readers.parsers.file_parser import FileParser
+from pynxtools.dataconverter.readers.parsers.parsed_data import ParsedData
 
-
-def convert_to_hdf_file_path(nexus_path):
-    """Converts a nexus path to a hdf file path"""
-    pattern = r"\[(.*?)]"
-    path_chain = nexus_path.split("/")
-    hdf_path_component = []
-    for path in path_chain:
-        re_match = re.search(pattern, path)
-        if re_match:
-            hdf_path_component.append(re_match.group(1))
-        else:
-            hdf_path_component.append(path)
-    return "/".join(hdf_path_component)
-
-
-def _get_nested(path: str, data: dict) -> Any:
-    """Traverse a slash-separated path into a nested dict."""
-    keys = path.split("/")
-    current = data
-    for key in keys:
-        current = current[key]
-    return current
-
-
-def _clean_mapping(mapping: dict[str, Any]) -> dict[str, Any]:
-    """Return a mapping without entries whose data path doesn't exist or whose value is empty."""
-    result: dict[str, Any] = {}
-
-    for key, value in mapping.items():
-        if value.startswith("@link:"):
-            link_path = value.split("@link:", 1)[-1]
-            if mapping.get(link_path):
-                value = value.copy()
-                value["link"] = convert_to_hdf_file_path(link_path)
-                result[key] = value
-        elif value:
-            result[key] = value
-
-    return result
-
-
-def _mapping_to_config(mapping: dict[str, Any]) -> dict[str, Any]:
-    """Convert /data/path values to @attr:data/path for fill_from_config."""
-    return {
-        k: f"@attr:{v[1:]}" if isinstance(v, str) and v.startswith("/") else v
-        for k, v in mapping.items()
-    }
-
-
-def _get_minimal_step(lst: list[float] | np.ndarray) -> float:
-    """
-    Return the minimal difference between two consecutive values
-    in a list. Used for extracting minimal difference in a
-    list with (potentially) non-uniform spacing.
-
-    Args:
-        lst (list): List of data points.
-
-    Returns:
-        step (float): Non-zero, minimal distance between consecutive data
-        points in lst.
-
-    """
-    lst1 = np.roll(lst, -1)
-    diff = np.abs(np.subtract(lst, lst1))
-    step = round(np.min(diff[diff != 0]), 6)
-
-    return step
-
-
-def _extract_experiment_config(data: dict[str, Any]) -> dict[str, Any]:
-    """Extract experimental scan parameters from measured axes."""
-    axes = ("2Theta", "Omega")
-    config: dict[str, Any] = {}
-
-    for axis in axes:
-        values = data.get(axis)
-        if values is None:
-            continue
-
-        config[f"{axis}_start"] = values[0]
-        config[f"{axis}_end"] = values[-1]
-        config[f"{axis}_step"] = _get_minimal_step(values)
-
-    return config
-
-
-def _normalize_units(data: dict[str, Any]) -> None:
-    """Normalize unit labels."""
-    unit_map = {"Å": "angstrom"}
-
-    for key, value in data.items():
-        if key.endswith("@units"):
-            data[key] = unit_map.get(value, value)
+from pynxtools_xrd.parsers import (
+    BrmlParser,
+    RasxParser,
+    XrdmlParser,
+    XrdParser,
+    make_entry,
+)
 
 
 class XRDReader(MultiFormatReader):
-    """Reader for XRD."""
+    """Reads XRD files of PANalytical (.xrdml), Rigaku (.rasx) and Bruker
+    (.brml) instruments into a NeXus template.
+    """
 
     supported_nxdls = ["NXxrd_pan"]
-    supported_formats = [".rasx", ".xrdml", ".brml"]
-    suppress_warnings = True
+
+    # pynxtools finds the parser for each data file.
+    file_parsers: ClassVar[list[type[FileParser]]] = [
+        XrdmlParser,
+        RasxParser,
+        BrmlParser,
+    ]
+    # The three formats share one config file, so it is given to their
+    # shared parent class. A config file of the user (-c or a .json input
+    # file) wins over it.
+    parser_configs: ClassVar[dict[type[FileParser], Traversable]] = {
+        XrdParser: files("pynxtools_xrd") / "config" / "xrd_pan.json",
+    }
 
     def __init__(self, *args, **kwargs):
+        """Set up the files that the reader reads itself: ELN and config files."""
         super().__init__(*args, **kwargs)
-        self.data: dict = {}
-
-        self.extensions = {ext: self._handle_xrd_file for ext in self.supported_formats}
-
-        with open(
-            os.path.dirname(os.path.realpath(__file__)) + os.sep + "xrd.config.json"
-        ) as config_file:
-            self.config_dict = json.load(config_file)
-        self.config_dict = _clean_mapping(self.config_dict)
-        self.config_dict = _mapping_to_config(self.config_dict)
-
-    def convert_quantity_to_value_units(self, data_dict):
-        """
-        In a dict, recursively convert every pint.Quantity into value and @units for template.
-        """
-        for k, v in list(data_dict.items()):
-            if isinstance(v, pint.Quantity):
-                data_dict[k] = v.magnitude
-                data_dict[f"{k}@units"] = format(v.units, "~")
-            if isinstance(v, dict):
-                data_dict[k] = self.convert_quantity_to_value_units(v)
-        return data_dict
-
-    def _handle_xrd_file(self, file_path: str) -> dict[str, Any]:
-        data = dict(
-            flatdict.FlatDict(
-                self.convert_quantity_to_value_units(read_file(file_path)),
-                delimiter="/",
-            )
-        )
-        # Post process to get the experiment_config and normalize units
-        data.update(_extract_experiment_config(data))
-        _normalize_units(data)
-
-        self.data = dict(data)
-
-        return {}
+        self.extensions = {
+            ".yaml": self.handle_eln_file,
+            ".yml": self.handle_eln_file,
+            ".json": self.set_config_file,
+        }
+        # The entry from a Python object, see handle_objects.
+        self.object_entry: ParsedData | None = None
 
     def handle_objects(self, objects: tuple[Any]) -> dict[str, Any]:
-        if objects and objects[0] is not None and isinstance(objects[0], dict):
-            self.data = self.convert_quantity_to_value_units(objects[0])
-        elif not self.data:
-            raise ValueError(
-                "You need to provide one of the following file formats as "
-                "--input-file to the converter: " + str(self.supported_formats)
-            )
+        """
+        Use XRD data that is already read, instead of a file.
+
+        The first object must be a dict as fairmat-readers-xrd returns it,
+        e.g. from read_file("scan.xrdml"). It is only used if no XRD file
+        is given. No parser reads the object, so the config file of the
+        parsers is used here, unless the user gave one.
+        """
+        self.object_entry = None
+        if objects and isinstance(objects[0], dict):
+            self.object_entry = make_entry(objects[0])
+            if not self.user_config_files:
+                self.config_file = self.parser_configs[XrdParser]
         return {}
 
-    def get_attr(self, key: str, path: str) -> Any:
-        """Resolve ``@attr:path`` tokens by traversal into ``self.data``."""
-        try:
-            return self.data.get(path)
-        except (KeyError, TypeError):
-            return None
+    def combine_entries(self, name: str, entries: list[ParsedData]) -> ParsedData:
+        """
+        Stop with a clear error if more than one XRD file is given.
 
-    def setup_template(self) -> dict[str, Any]:
-        return {
-            "/@default": "entry",
-        }
+        Each XRD file gives the entry "entry", and the reader writes one
+        entry per conversion.
+        """
+        names = ", ".join(str(entry.source) for entry in entries)
+        raise ValueError(
+            f"The xrd reader converts one XRD file at a time, but got {names}. "
+            "Please convert these files separately."
+        )
 
-    def read(
-        self,
-        template: dict = None,
-        file_paths: tuple[str] = None,
-        objects: tuple[Any] | None = None,
-        **kwargs,
-    ) -> dict:
-        return super().read(template, file_paths, objects, suppress_warning=True)
+    def post_process(self) -> dict[str, Any]:
+        """
+        Use the entry from a Python object if no XRD file was read.
+
+        Raises:
+            ValueError: If there is neither an XRD file nor an object.
+        """
+        if not self.parsed and self.object_entry is not None:
+            self.parsed["entry"] = self.object_entry
+        if not self.parsed:
+            raise ValueError(
+                "No XRD file was given. The xrd reader needs one file of these "
+                "formats: .xrdml, .rasx or .brml."
+            )
+        return {}
 
 
 READER = XRDReader
