@@ -229,3 +229,21 @@ def test_user_config_and_eln_file(tmp_path):
     template = convert(config, eln, XRDML_FILE)
     assert template["/ENTRY[entry]/title"] == "My XRD scan"
     assert INTENSITY not in template
+
+
+@pytest.mark.parametrize("count", [1, 5027], ids=["one-value", "same-values"])
+def test_fixed_omega(count):
+    """
+    An Omega axis with only one value, or with the same value everywhere,
+    can be converted. Omega start and end are that value, and no Omega step
+    is written. Before, this failed with "zero-size array".
+    """
+    raw = read_file(str(XRDML_FILE))
+    raw["Omega"] = raw["Omega"][:1].repeat(count)
+    value = raw["Omega"][0].magnitude
+    template = XRDReader().read(template={}, objects=(raw,))
+    omega = "/ENTRY[entry]/experiment_config/omega"
+    assert template[f"{omega}/start"] == value
+    assert template[f"{omega}/end"] == value
+    assert f"{omega}/step" not in template
+    assert template[INTENSITY].shape == (5027,)

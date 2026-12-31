@@ -35,18 +35,21 @@ UNIT_NAMES = {"Å": "angstrom"}
 XRDML_NAMESPACE = re.compile(r"www\.xrdml\.com/XRDMeasurement/(\d+(?:\.\d+)*)")
 
 
-def _get_minimal_step(lst: list[float] | np.ndarray) -> float:
+def _get_minimal_step(lst: list[float] | np.ndarray) -> float | None:
     """
     Return the smallest step between two neighboring values that is not 0.
 
     The step is rounded to 6 decimals. Example: for [4.0, 4.005, 4.01] the
-    step is 0.005.
+    step is 0.005. If all values are the same, or there is only one value,
+    there is no step and None is returned.
     """
     lst1 = np.roll(lst, -1)
     diff = np.abs(np.subtract(lst, lst1))
-    step = round(np.min(diff[diff != 0]), 6)
+    steps = diff[diff != 0]
+    if steps.size == 0:
+        return None
 
-    return step
+    return round(np.min(steps), 6)
 
 
 def _extract_experiment_config(data: dict[str, Any]) -> dict[str, Any]:
@@ -66,7 +69,9 @@ def _extract_experiment_config(data: dict[str, Any]) -> dict[str, Any]:
 
         config[f"{axis}_start"] = values[0]
         config[f"{axis}_end"] = values[-1]
-        config[f"{axis}_step"] = _get_minimal_step(values)
+        step = _get_minimal_step(values)
+        if step is not None:
+            config[f"{axis}_step"] = step
 
     return config
 
